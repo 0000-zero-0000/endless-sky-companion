@@ -1,0 +1,6 @@
+*.txt
+*.zip
+data/
+images/
+saves/
+plugins/
