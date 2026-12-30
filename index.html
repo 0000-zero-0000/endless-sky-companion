@@ -17,7 +17,7 @@ out.push({name,blob:async()=>{const h=new DataView(await file.slice(lo,lo+30).ar
 function pluginNames(){return[...new Set(NAMES.values())]}
 function oldNames(){return[...new Set(PICK.plugins.map(f=>(f.webkitRelativePath.split('/')[1]||'').replace(/\.zip$/i,'')).filter((n,i)=>n&&PICK.plugins.some(f=>{const s=f.webkitRelativePath.split('/');return s.length>2&&s[1]==n||s[1]==n+'.zip'})))]}
 async function readData(){await scanNames();const files=[],errors=[],off=new Set(offList());IMG.clear();URLS.forEach(u=>URL.revokeObjectURL(u));URLS.clear();
-const add=async(src,rel,blob)=>{if(rel.startsWith('data/')&&rel.endsWith('.txt')&&!rel.includes('_deprecated/'))files.push({src,path:rel,text:(await(await blob()).text()).replace(/^\uFEFF/,'')});else if(/^images\/.+\.(png|jpg|jpeg|jpe|avifs?)$/i.test(rel)&&!/@sw\.\w+$/.test(rel)){const n=rel.slice(7,rel.lastIndexOf('.')).replace(/(@2x|@1x)+$/,'');IMG.set(n,blob);const s=n.replace(/[-+~^=]\d+$/,'');if(s!=n&&!IMG.has(s))IMG.set(s,blob)}};
+const add=async(src,rel,blob)=>{if(rel.startsWith('data/')&&rel.endsWith('.txt')&&!rel.includes('_deprecated/'))files.push({src,path:rel,text:(await(await blob()).text()).replace(/^\uFEFF/,'')});else if(/^images\/.+\.(png|jpg|jpeg|jpe|avifs?)$/i.test(rel)&&!/@sw\.\w+$/.test(rel)){const n=rel.slice(7,rel.lastIndexOf('.')).replace(/(@2x|@1x)+$/,'');IMG.set(n,blob);const s=n.replace(/[-+~^=]\d*$/,'');if(s!=n&&!IMG.has(s))IMG.set(s,blob)}};
 for(const f of PICK.game){const s=f.webkitRelativePath.split('/');if(s[1]=='data'||s[1]=='images')await add('Base game',s.slice(1).join('/'),async()=>f)}
 for(const f of PICK.plugins){const s=f.webkitRelativePath.split('/'),name=NAMES.get(s[1])||'';if(off.has(name))continue;try{if(s.length==2&&/\.zip$/i.test(s[1])){for(const z of await unzip(f)){const m=z.name.match(/^([^\/]+\/)?((data|images)\/.+[^\/])$/);if(m)await add(name,m[2],z.blob)}}else if(s[2]=='data'||s[2]=='images')await add(name,s.slice(2).join('/'),async()=>f)}catch(e){errors.push(s[1]+': '+e.message)}}
 return{game:PICK.game.length?'selected in browser':'',files,errors}}
@@ -26,7 +26,7 @@ async function webApi(path,o){const u=new URL(path,'http://x'),q=u.searchParams,
 if(u.pathname=='/data')return r(await readData());
 if(u.pathname=='/saves')return r(PICK.saves.filter(f=>f.name.endsWith('.txt')).map(f=>f.name));
 if(u.pathname=='/save')return r(await PICK.saves.find(f=>f.name==q.get('f')).text());
-if(u.pathname=='/frames'){const p=q.get('n'),l=[...IMG.keys()].filter(k=>k.startsWith(p)&&/^[-+~^=]\d+$/.test(k.slice(p.length)));return r(l.sort((a,b)=>a.slice(p.length+1)-b.slice(p.length+1)))}
+if(u.pathname=='/frames'){const p=q.get('n'),l=[...IMG.keys()].filter(k=>k.startsWith(p)&&/^[-+~^=]\d*$/.test(k.slice(p.length)));return r(l.sort((a,b)=>a.slice(p.length+1)-b.slice(p.length+1)))}
 if(u.pathname=='/plugins'){if(o)localStorage.over=JSON.stringify({...overrides(),...Object.fromEntries(o.body.split('\n').filter(Boolean).map(l=>{const[n,v]=l.split('\t');return[n,v=='1']}))});const off=offList();return r(pluginNames().map(name=>({name,on:!off.includes(name)})))}
 throw Error('Not available in the web version')}
 let startView=()=>`<section><h2>Choose your folders</h2><p>Files are read inside your browser and are not uploaded, even if the browser's dialog says “upload”.</p>${[['game','Game folder (contains data and images)'],['plugins','Plugins folder (%APPDATA%\\endless-sky\\plugins)'],['saves','Saves folder (%APPDATA%\\endless-sky\\saves)']].map(([k,t])=>`<p><b>${t}</b><br><input type="file" webkitdirectory data-pick="${k}"> <small>${PICK[k].length} files chosen</small>`).join('')}<p><b>plugins.txt (in %APPDATA%\\endless-sky, so plugins you disabled in the game stay off)</b><br><input type="file" accept=".txt" data-off> <small>${GAMEOFF.length} disabled</small><p><button class="on" data-web="load">Load</button> <span id="busy"></span></section>`;
@@ -36,7 +36,7 @@ const K='',api=webApi;
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function parse(text){const root={c:[],i:-1},st=[root];for(const line of text.split(/\r?\n/)){const s=line.trim();if(!s||s[0]=='#')continue;const i=line.length-line.trimStart().length,t=[];s.replace(/"([^"]*)"|`([^`]*)`|(#.*)|(\S+)/g,(m,a,b,h,c)=>{if(!h)t.push(a??b??c)});const n={t,r:s,i,c:[]};while(st.at(-1).i>=i)st.pop();st.at(-1).c.push(n);st.push(n)}return root.c}
 const dump=(n,d=0)=>'\t'.repeat(d)+n.r+'\n'+n.c.map(c=>dump(c,d+1)).join(''),kid=(n,k)=>n?n.c.filter(c=>c.t[0]==k):[],val=(n,k)=>kid(n,k)[0]?.t[1],all=(n,f)=>{f(n);n.c.forEach(c=>all(c,f))};
-let DB={},W={},tab='Missions',sel,q='',flt={},save,saveName,C={},track=new Set(JSON.parse(localStorage.track||'[]'));
+let DB={partCat:'All'},W={},tab='Missions',sel,q='',flt={},save,saveName,C={},track=new Set(JSON.parse(localStorage.track||'[]'));
 const get=(k,n)=>DB[k]?.get(n);
 function merge(o,n){const done=new Set;for(const c of n.c){let[k,x]=c.t;if(k=='remove'){o.c=o.c.filter(y=>!(y.t[0]==x&&(c.t[2]===undefined||y.t[1]==c.t[2])));continue}if(k=='add'){o.c.push({...c,t:c.t.slice(1),r:c.r.replace(/^add\s+/,'')});continue}if(!done.has(k)){if(!['object','link'].includes(k)||kid(n,k).length)o.c=o.c.filter(y=>y.t[0]!=k);done.add(k)}o.c.push(c)}}
 function build(files){DB={};for(const f of files)for(const n of parse(f.text)){const[k,a,b]=n.t;if(a===undefined)continue;const name=k=='ship'&&b?b:a,m=DB[k]??=new Map,old=m.get(name);n.src=f.src;n.file=f.path;if(old&&['planet','system'].includes(k)){merge(old,n);old.src+=', '+f.src}else if(old&&['outfitter','shipyard'].includes(k))(old.parts??=[old.c.slice()]).push(n.c),old.c.push(...n.c);else m.set(name,n)}
@@ -102,7 +102,7 @@ function list(kind){const s=q.toLowerCase(),f=flt;const r=[...DB[kind]||[]].filt
 if(tab=='Ships'&&f.sort&&f.sort!='Sort by name'){const v=new Map(r.map(([n])=>[n,stats(full(n))[f.sort]||0]));r.sort((a,b)=>v.get(b[0])-v.get(a[0]))}
 $('count').textContent=r.length+' results'+(r.length>500?' (first 500 shown)':'');$('list').innerHTML=r.slice(0,500).map(([n,x])=>`<div data-go="${esc(kind)}" data-n="${esc(n)}">${track.has(n)&&kind=='mission'?'★ ':''}${(s=>s?tag(s,'max-height:30px;max-width:44px;float:right'):'')(mainSprite(kind,n))}${esc(n)}<br><small>${esc(x.src)}${kind=='mission'?' · '+status(n):''}</small></div>`).join('')}
 let cam={x:0,y:0,z:.5};function galaxy(){$('view').innerHTML='<input id="gq" placeholder="Find system or planet, then Enter"> <small>Drag to pan, wheel to zoom, click a system.</small><canvas id="cv"></canvas><div id="sys"></div>';const cv=$('cv'),g=cv.getContext('2d');cv.width=cv.clientWidth;cv.height=cv.clientHeight;const pos=new Map;for(const[n,s]of DB.system||[]){const p=kid(s,'pos')[0];if(p)pos.set(n,[+p.t[1],+p.t[2]])}
-const at=([x,y])=>[(x-cam.x)*cam.z+cv.width/2,(y-cam.y)*cam.z+cv.height/2];const draw=()=>{g.clearRect(0,0,cv.width,cv.height);redraw=()=>{if(cv.isConnected)draw()};for(const[,q]of DB.galaxy||[]){const p=kid(q,'pos')[0],s=val(q,'sprite'),i=p&&s&&pic(s);if(i){const[x,y]=at([+p.t[1],+p.t[2]]);g.drawImage(i,x-i.width*cam.z/2,y-i.height*cam.z/2,i.width*cam.z,i.height*cam.z)}}g.strokeStyle='#2c3a5c';g.beginPath();for(const[n,p]of pos)for(const l of kid(get('system',n),'link'))if(pos.has(l.t[1])){g.moveTo(...at(p));g.lineTo(...at(pos.get(l.t[1])))}g.stroke();for(const[n,p]of pos){const[x,y]=at(p);g.fillStyle=sel?.[1]==n?'#ffd36b':'#7fa8ff';g.beginPath();g.arc(x,y,sel?.[1]==n?6:3,0,7);g.fill();if(cam.z>.7&&x>-20&&y>-20&&x<cv.width+20&&y<cv.height+20){const s=mainSprite('system',n),i=s&&pic(s);if(i){const w=18*cam.z/Math.max(i.width,i.height);g.drawImage(i,x-i.width*w/2,y-i.height*w/2,i.width*w,i.height*w)}}if(cam.z>.8){g.fillStyle='#aab6d3';g.fillText(n,x+6,y+3)}}};
+const at=([x,y])=>[(x-cam.x)*cam.z+cv.width/2,(y-cam.y)*cam.z+cv.height/2];const draw=()=>{g.clearRect(0,0,cv.width,cv.height);redraw=()=>{if(cv.isConnected)draw()};for(const[,q]of DB.galaxy||[]){const p=kid(q,'pos')[0],s=val(q,'sprite'),i=p&&s&&pic(s);if(i){const[x,y]=at([+p.t[1],+p.t[2]]);g.drawImage(i,x-i.width*cam.z/2,y-i.height*cam.z/2,i.width*cam.z,i.height*cam.z)}}g.strokeStyle='#2c3a5c';g.beginPath();for(const[n,p]of pos)for(const l of kid(get('system',n),'link'))if(pos.has(l.t[1])){g.moveTo(...at(p));g.lineTo(...at(pos.get(l.t[1])))}g.stroke();for(const[n,p]of pos){const[x,y]=at(p);if(typeof HI!='undefined'&&HI.has(n)){g.strokeStyle='#4ee08a';g.lineWidth=3;g.beginPath();g.arc(x,y,12,0,7);g.stroke();g.lineWidth=1}g.fillStyle=sel?.[1]==n?'#ffd36b':govColor(n);g.beginPath();g.arc(x,y,sel?.[1]==n?6:3,0,7);g.fill();if(x>-20&&y>-20&&x<cv.width+20&&y<cv.height+20){const s=mainSprite('system',n),i=s&&pic(s);if(i){const w=Math.max(11,18*cam.z)/Math.max(i.width,i.height);g.drawImage(i,x-i.width*w/2,y-i.height*w/2,i.width*w,i.height*w);g.strokeStyle=govColor(n);g.lineWidth=1.5;g.beginPath();g.arc(x,y,Math.max(11,18*cam.z)/2+2,0,7);g.stroke();g.lineWidth=1}}if(cam.z>.8){g.fillStyle='#aab6d3';g.fillText(n,x+6,y+3)}}};
 const pick=n=>{sel=['system',n];$('sys').innerHTML=detail('system',n);draw()};let d,moved;cv.onmousedown=e=>{d=[e.x,e.y];moved=0};cv.onmousemove=e=>{if(!d)return;cam.x-=(e.x-d[0])/cam.z;cam.y-=(e.y-d[1])/cam.z;moved+=Math.abs(e.x-d[0])+Math.abs(e.y-d[1]);d=[e.x,e.y];draw()};cv.onmouseleave=()=>d=0;cv.onmouseup=e=>{d=0;if(moved>4)return;for(const[n,p]of pos){const[x,y]=at(p);if(Math.hypot(x-e.offsetX,y-e.offsetY)<8)return pick(n)}};cv.onwheel=e=>{e.preventDefault();cam.z*=e.deltaY<0?1.2:1/1.2;draw()};
 $('gq').onchange=e=>{const s=e.target.value.toLowerCase(),p=Object.keys(W.where).find(p=>p.toLowerCase()==s),n=p?W.where[p]:[...pos.keys()].find(n=>n.toLowerCase().includes(s));if(pos.has(n)){[cam.x,cam.y]=pos.get(n);cam.z=1.2;pick(n)}};draw()}
 const quote=v=>v&&!/[\s"`#]/.test(v)?v:v.includes('"')?'`'+v+'`':'"'+v+'"';
@@ -218,11 +218,210 @@ for(const c of states.slice(0,40)){if(best&&c.v<=best.v)continue;const list=[...
 if(sustain)for(let k=0;k<30;k++){const p=power(st);if(p.e>=0&&p.h>=0){ok=true;break}const key=p.h<0?'h':'e';let pick,score=0;for(const n of sup){const sz=-attr(n,'outfit space');if(sz>free||list.filter(x=>x[0]==n).length>=limit(n))continue;const q=power(stats(fake(H.s,[...list,[n,1]]))),gain=(q[key]-p[key])/sz;if(gain>score){score=gain;pick=n}}if(!pick)break;free+=attr(pick,'outfit space');list.push([pick,1]);st=stats(fake(H.s,list))}
 if(ok)best={v:c.v,list,st,H}}}}
 built=best||null;if(!best)alert('No build fits these filters. Try Burst damage or wider access.');render()}
-function buildView(){const ships=[['','Choose a ship'],...owned().map((s,i)=>['#'+i,'Mine: '+val(s,'name')+' ('+s.t[1]+')']),...[...DB.ship.keys()].sort().map(n=>[n,n])];
-const H=hull(),merged={};for(const[n,q]of built?.list||H&&[...H.keep,...(kid(H.s,'outfits')[0]?.c||[]).filter(o=>isGun(o.t[0])).map(o=>[o.t[0],+(o.t[1]??1)])]||[])merged[n]=(merged[n]||0)+q;const list=Object.entries(merged);
-let h=`<h2>Loadout builder</h2><select data-b="ship">${ships.map(([v,t])=>`<option value="${esc(v)}" ${v==B.ship?'selected':''}>${esc(t)}</option>`).join('')}</select> ${sel_('mode',B.mode,['Sustained damage','Burst damage','Shield breaker','Hull breaker'])} ${sel_('access',B.access,['What my save can buy or has stored','Only my storage and cargo','Everything in the files'])} ${sel_('mount',B.mount,['Guns and turrets','Guns only','Turrets only'])} ${sel_('mod',B.mod,['All mods',...new Set([...DB.outfit.values()].map(o=>o.src))])} <label><input type="checkbox" data-b="ammo" ${B.ammo?'checked':''}> allow ammo weapons</label> <input data-b="cost" placeholder="Max price each" value="${esc(B.cost)}"> <input data-b="skip" placeholder="Exclude names containing" value="${esc(B.skip)}"> <button class="on" data-x="auto">Auto build</button>`;
-if(!H)return h;const st=stats(fake(H.s,list)),p=power(st),f=k=>Math.round(st[k]||0),over=['outfit space','weapon capacity','engine capacity'].filter(k=>f(k)<0);
-h+=`<section><b>Damage per second:</b> shield ${f('shield dps')}, hull ${f('hull dps')}<br>Free outfit space ${f('outfit space')}, weapon capacity ${f('weapon capacity')}, engine capacity ${f('engine capacity')}<br>Spare energy ${Math.round(p.e)}/s${p.e<0?' ✘':''}, spare cooling ${Math.round(p.h)}/s${p.h<0?' ✘ overheats':''}${over.length?'<br><b>Over the limit: '+over.join(', ')+'</b>':''}</section><section>${list.map(([n,q])=>`${q} × ${link('outfit',n)} <button data-x="less" data-n="${esc(n)}">−</button><button data-x="more" data-n="${esc(n)}">+</button>`).join('<br>')}<p><input list="ol2" id="more" placeholder="Add outfit"><datalist id="ol2">${[...DB.outfit.keys()].map(o=>`<option value="${esc(o)}">`).join('')}</datalist> <button data-x="addo">Add</button></section><button data-x="want">Add new parts to shopping list</button> ${H.mine?'<button data-x="apply">Apply to this ship in the save</button>':''}<p><small>Auto build keeps non-weapon outfits and replaces weapons. It is a strong search result, not a proven maximum. Heat and energy figures are estimates.</small>`;built={list,st,H};return h}
+function catOf(o){
+  const n=o||'', w=kid(get('outfit',n),'weapon')[0];
+  if(w){
+    if(kid(w,'anti-missile').length) return 'Anti-Missile';
+    if(kid(w,'ammo').length || attr(n,'ammo capacity')) return 'Secondary Weapons';
+    if(attr(n,'turret mounts')<0 || val(get('outfit',n),'category')==='Turrets') return 'Turrets';
+    if(attr(n,'gun ports')<0 || val(get('outfit',n),'category')==='Guns') return 'Guns';
+    return 'Secondary Weapons';
+  }
+  const c=val(get('outfit',n),'category')||'';
+  if(/Power|Reactor|Battery|Generator/i.test(c+n)) return 'Power';
+  if(/Engine|Thruster|Steering|Afterburner/i.test(c+n)) return 'Engines';
+  if(/Hand|Rifle|Pistol|Knife|Sword|Boarding/i.test(c+n)) return 'Hand to Hand';
+  if(/Ammunition|Ammo/i.test(c+n) || attr(n,'ammo capacity')) return 'Ammunition';
+  return 'Systems';
+}
+function buildView(){
+  const ships=[['','Choose a ship'],...owned().map((s,i)=>['#'+i,'Mine: '+val(s,'name')+' ('+s.t[1]+')']),...[...DB.ship.keys()].sort().map(n=>[n,n])];
+  const H=hull();
+  let h=`<h2>Loadout builder</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+    <select data-b="ship">${ships.map(([v,t])=>`<option value="${esc(v)}" ${v==B.ship?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    ${sel_('mode',B.mode,['Sustained damage','Burst damage','Shield breaker','Hull breaker'])}
+    ${sel_('access',B.access,['What my save can buy or has stored','Only my storage and cargo','Everything in the files'])}
+    ${sel_('mount',B.mount,['Guns and turrets','Guns only','Turrets only'])}
+    ${sel_('mod',B.mod,['All mods',...new Set([...DB.outfit.values()].map(o=>o.src))])}
+    <label><input type="checkbox" data-b="ammo" ${B.ammo?'checked':''}> allow ammo weapons</label>
+    <input data-b="cost" placeholder="Max price each" value="${esc(B.cost||'')}" style="width:110px">
+    <input data-b="skip" placeholder="Exclude names containing" value="${esc(B.skip||'')}" style="width:160px">
+    <button class="on" data-x="auto">Auto build</button>
+  </div>`;
+  if(!H) return h+'<p>Select a ship (from your save or the data files) to start building.</p>';
+
+  const merged={};
+  for(const[n,q] of (built?.list || [...(H.keep||[]), ...((kid(H.s,'outfits')[0]?.c||[]).filter(o=>isGun(o.t[0])).map(o=>[o.t[0],+(o.t[1]??1)]))]) || [])
+    merged[n]=(merged[n]||0)+(+q||0);
+  const list=Object.entries(merged).filter(([,q])=>q>0);
+  const st=stats(fake(H.s,list));
+  const p=power(st);
+  const f=k=>Math.round((st[k]||0)*100)/100;
+  const cost=Math.round((st.cost||0));
+  const mass=f('mass');
+  const shields=f('shields'), hullv=f('hull');
+  const cargo=f('cargo space'), bunks=f('bunks'), crew=f('required crew')||f('crew')||0, fuel=f('fuel capacity');
+  const outfitSp=f('outfit space'), weaponCap=f('weapon capacity'), engineCap=f('engine capacity');
+  const gunPorts=f('gun ports'), turretMounts=f('turret mounts');
+  // approximate used capacities from negative free space
+  const usedOutfit = Math.max(0, -(outfitSp) + (stats(fake(H.s,[])).['outfit space']||0) - outfitSp); // better calc below
+  const baseSp = stats(fake(H.s,[]));
+  const maxOutfit = baseSp['outfit space']||0;
+  const maxWeapon = baseSp['weapon capacity']||0;
+  const maxEngine = baseSp['engine capacity']||0;
+  const usedO = Math.max(0, maxOutfit - (st['outfit space']||0));
+  const usedW = Math.max(0, maxWeapon - (st['weapon capacity']||0));
+  const usedE = Math.max(0, maxEngine - (st['engine capacity']||0));
+  const maxGuns = (H.s.c.filter(c=>c.t[0]=='gun').length) + list.reduce((a,[n,q])=>a + Math.max(0, -attr(n,'gun ports'))*q, 0);
+  const maxTurrets = (H.s.c.filter(c=>c.t[0]=='turret').length) + list.reduce((a,[n,q])=>a + Math.max(0, -attr(n,'turret mounts'))*q, 0);
+  const usedGuns = list.reduce((a,[n,q])=>a + (isGun(n) && attr(n,'gun ports')<0 ? -attr(n,'gun ports')*q : 0), 0);
+  const usedTurrets = list.reduce((a,[n,q])=>a + (attr(n,'turret mounts')<0 ? -attr(n,'turret mounts')*q : 0), 0);
+  const bays = (H.s.c.filter(c=>c.t[0]=='bay').length) || f('bays') || 0;
+
+  // Energy / heat more detailed (idle / moving / firing / net)
+  const gen = ((st['energy generation']||0)+(st['solar collection']||0)+(st['fuel energy']||0))*60;
+  const idleCons = ((st['energy consumption']||0)+(st['cooling energy']||0))*60;
+  const moveCons = (st['thrusting energy']||0)*60 + (st['turning energy']||0)*60;
+  const fireCons = (st['firing energy/s']||0);
+  const idleE = gen - idleCons;
+  const moveE = gen - idleCons - moveCons;
+  const fireE = gen - idleCons - moveCons - fireCons;
+  const heatGen = (st['heat generation']||0)*60;
+  const heatDiss = (st['heat dissipation']||0)*.1*((st.mass||0)+(st['heat capacity']||0))*60;
+  const cool = ((st.cooling||0)+(st['active cooling']||0))*60;
+  const fireH = (st['firing heat/s']||0);
+  const idleH = heatGen - cool - heatDiss;
+  const moveH = idleH + ((st['thrusting heat']||0)+(st['turning heat']||0))*60;
+  const fireHH = moveH + fireH;
+  const maxE = (st['energy capacity']||0);
+  const maxH = (st['heat capacity']||0) + (st.mass||0);
+
+  const thrustOk = (st['thrust']||0) > 0;
+  const steerOk = (st['turn']||0) > 0;
+  const energyOk = fireE >= -1; // allow tiny negative
+  const heatOk = fireHH < maxH * 0.9; // rough
+
+  // Group installed by category
+  const groups = {};
+  for(const [n,q] of list){
+    const cat = catOf(n);
+    (groups[cat] = groups[cat]||[]).push([n,q]);
+  }
+  const order = ['Guns','Turrets','Secondary Weapons','Anti-Missile','Ammunition','Systems','Power','Engines','Hand to Hand'];
+  const cats = [...order.filter(c=>groups[c]), ...Object.keys(groups).filter(c=>!order.includes(c))];
+
+  // Overview + capacities + energy table (Drydock-like)
+  h += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:12px 0">
+    <section>
+      <h3 style="margin-top:0">Overview</h3>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px">
+        <div>Cost <b>${cost.toLocaleString()}</b></div>
+        <div>Mass <b>${mass} t</b></div>
+        <div>Shields <b>${shields}</b> ${st['shield generation']?`+${f('shield generation')}`:''}</div>
+        <div>Hull <b>${hullv}</b></div>
+        <div>Cargo <b>${cargo} t</b></div>
+        <div>Fuel <b>${fuel}</b></div>
+        <div>Crew <b>${crew}</b></div>
+        <div>Bunks <b>${bunks}</b></div>
+      </div>
+      <h4 style="margin:10px 0 4px">Movement</h4>
+      <div>Max speed <b>${f('max speed')||f('speed')||'—'}</b></div>
+      <div>Acceleration <b>${f('acceleration')||f('thrust')||'—'}</b></div>
+      <div>Turning <b>${f('turn')||f('turning')||'—'}</b></div>
+    </section>
+    <section>
+      <h3 style="margin-top:0">Ship Alerts</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:15px">
+        <span>Thrust ${thrustOk?'✓':'✘'}</span>
+        <span>Steering ${steerOk?'✓':'✘'}</span>
+        <span>Energy ${energyOk?'✓':'✘'}</span>
+        <span>Heat ${heatOk?'✓':'✘'}</span>
+      </div>
+      <h4 style="margin:10px 0 4px">Capacity</h4>
+      <div style="font-family:monospace;font-size:13px;line-height:1.6">
+        Outfit <b>${Math.round(usedO)}/${Math.round(maxOutfit)} t</b><br>
+        Weapon <b>${Math.round(usedW)}/${Math.round(maxWeapon)} t</b><br>
+        Engine <b>${Math.round(usedE)}/${Math.round(maxEngine)} t</b><br>
+        Gun ports <b>${usedGuns}/${Math.max(maxGuns, usedGuns)}</b><br>
+        Turrets <b>${usedTurrets}/${Math.max(maxTurrets, usedTurrets)}</b><br>
+        Bays <b>${bays}</b>
+      </div>
+    </section>
+    <section>
+      <h3 style="margin-top:0">Energy & heat</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <tr><th align="left"></th><th>E</th><th>H</th></tr>
+        <tr><td>Idle</td><td>${Math.round(idleE)}</td><td>${Math.round(idleH)}</td></tr>
+        <tr><td>Moving</td><td>${Math.round(moveE)}</td><td>${Math.round(moveH)}</td></tr>
+        <tr><td>Firing</td><td>${Math.round(fireE)}</td><td>${Math.round(fireHH)}</td></tr>
+        <tr><td><b>Net</b></td><td><b>${Math.round(fireE)}</b></td><td><b>${Math.round(fireHH)}</b></td></tr>
+        <tr><td>Max</td><td>${Math.round(maxE)}</td><td>${Math.round(maxH)}</td></tr>
+      </table>
+      <p style="margin:6px 0 0;font-size:12px;color:var(--mu)">Values are estimates (per second). Negative energy or high heat while firing indicates problems.</p>
+    </section>
+  </div>`;
+
+  // Installed loadout by category
+  h += `<section><h3>Installed loadout (${list.reduce((a,[,q])=>a+q,0)} items)</h3>`;
+  for(const cat of cats){
+    const items = groups[cat];
+    h += `<h4 style="margin:10px 0 4px">${esc(cat)} ${items.reduce((a,[,q])=>a+q,0)}</h4>`;
+    for(const [n,q] of items.sort((a,b)=>a[0].localeCompare(b[0]))){
+      const o = get('outfit',n);
+      const massO = attr(n,'mass') || attr(n,'outfit space')*-1 || 0;
+      const costO = +(val(o,'cost')||0);
+      h += `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;flex-wrap:wrap">
+        ${mainSprite('outfit',n)?tag(mainSprite('outfit',n),'max-height:28px;max-width:40px;vertical-align:middle'):''}
+        <b style="min-width:180px">${link('outfit',n)}</b>
+        <span style="color:var(--mu);font-size:12px">${massO} t · ${costO?costO.toLocaleString():'—'}</span>
+        <button data-x="less" data-n="${esc(n)}">−</button>
+        <b>${q}</b>
+        <button data-x="more" data-n="${esc(n)}">+</button>
+      </div>`;
+    }
+  }
+  h += `<p style="margin-top:12px"><input list="ol2" id="more" placeholder="Add any outfit by name" style="width:min(100%,320px)">
+    <datalist id="ol2">${[...DB.outfit.keys()].map(o=>`<option value="${esc(o)}">`).join('')}</datalist>
+    <button data-x="addo">Add</button></p></section>`;
+
+  // Category browser for adding parts (Drydock-style)
+  const allOutfits = [...DB.outfit.keys()].sort();
+  const byCat = {};
+  for(const n of allOutfits){
+    const c = catOf(n);
+    (byCat[c]=byCat[c]||[]).push(n);
+  }
+  h += `<section><h3>Add parts</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+      ${['All',...order,...Object.keys(byCat).filter(c=>!order.includes(c))].map(c=>
+        `<button data-x="cat" data-c="${esc(c)}" class="${(B.partCat||'All')==c?'on':''}">${esc(c)}</button>`).join('')}
+    </div>
+    <div class="cards" style="max-height:420px;overflow:auto">`;
+  const show = (B.partCat&&B.partCat!=='All') ? (byCat[B.partCat]||[]) : allOutfits;
+  for(const n of show.slice(0,120)){
+    const o = get('outfit',n);
+    const massO = attr(n,'mass')||0;
+    const costO = +(val(o,'cost')||0);
+    const dps = (()=>{const st1=stats({c:[node(['outfits'],1,[node([n,'1'],2)])]}); return Math.round((st1['shield dps']||0)+(st1['hull dps']||0));})();
+    h += `<section style="margin:0;padding:8px;cursor:pointer" data-x="addone" data-n="${esc(n)}">
+      <div style="text-align:center">${mainSprite('outfit',n)?tag(mainSprite('outfit',n),'max-height:48px;max-width:80px'):''}</div>
+      <div style="font-size:13px;font-weight:600">${esc(n)}</div>
+      <div style="font-size:11px;color:var(--mu)">${o?.src||''} · ${costO? (costO>=1e6?(costO/1e6).toFixed(2)+'M':(costO/1e3).toFixed(0)+'K'):'—'} · ${massO}t ${dps?`· ${dps} DPS`:''}</div>
+    </section>`;
+  }
+  h += `</div></section>`;
+
+  h += `<div style="margin:12px 0;display:flex;flex-wrap:wrap;gap:8px">
+    <button data-x="want">Add new parts to shopping list</button>
+    ${H.mine?'<button class="on" data-x="apply">Apply to this ship in the save</button>':''}
+    <button data-x="clearlo">Clear weapons (keep systems)</button>
+  </div>
+  <p style="font-size:12px;color:var(--mu)">Auto build keeps non-weapon outfits and searches for a strong weapon loadout under the current filters. Heat and energy figures are estimates. Capacities and alerts mirror the style of popular community outfit builders.</p>`;
+
+  built={list,st,H};
+  return h;
+}
 /* wiring */
 const baseDetail=detail;detail=(k,n)=>(['ship','outfit','mission','planet','system','license'].includes(k)&&get(k,n)?`<button data-x="want1" data-k="${esc(k)}" data-n="${esc(n)}">Add to shopping list</button>`:'')+baseDetail(k,n);
 const baseRender=render;render=()=>{baseRender();const v={'Shopping list':shopView,'Route planner':routeView,'Loadout builder':buildView}[tab];if(v&&DB.ship)$('view').innerHTML=v()};
@@ -232,6 +431,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-x]')
 if(x=='want1'){wantAdd(k,n);b.textContent='Added ✔'}else if(x=='del'){shopl.splice(+i,1);saveShop();render()}else if(x=='auto'){b.textContent='Working…';setTimeout(autobuild,30)}
 else if(['less','more','addo'].includes(x)){const name=x=='addo'?$('more').value:n;if(!get('outfit',name))return;const l=built.list.map(a=>[...a]),f=l.find(a=>a[0]==name);f?f[1]+=x=='less'?-1:1:l.push([name,1]);built={...built,list:l.filter(a=>a[1]>0)};render()}
 else if(x=='want'){const have={};for(const o of kid(built.H.s,'outfits')[0]?.c||[])have[o.t[0]]=1;built.list.filter(a=>!have[a[0]]).forEach(a=>wantAdd('outfit',a[0]));b.textContent='Added ✔'}
+else if(x=='cat'){B.partCat=b.dataset.c;render()}
+else if(x=='addone'){const name=b.dataset.n;if(!get('outfit',name)||!built)return;const l=built.list.map(a=>[...a]),f=l.find(a=>a[0]==name);f?f[1]++:l.push([name,1]);built={...built,list:l};render()}
+else if(x=='clearlo'){if(!built)return;const keep=built.list.filter(([n])=>!isGun(n)&&catOf(n)!='Turrets'&&catOf(n)!='Secondary Weapons'&&catOf(n)!='Anti-Missile');built={...built,list:keep};render()}
 else if(x=='apply'){if(!confirm('Replace the outfits on this ship? Press Save changes in the Save editor afterwards.'))return;const s=built.H.s,o=child(s,'outfits');o.c=built.list.map(([name,q])=>node([name,String(q)],o.i+1));for(const c of s.c)if(['gun','turret'].includes(c.t[0])){c.t=c.t.slice(0,3);c.r=c.t.map(quote).join(' ')}alert('Applied.')}});
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.b){B[d.b]=t.type=='checkbox'?t.checked:t.value;built=null;render()}else if(d.ign!==undefined){ign[d.ign]=t.checked;saveShop();render()}else if(d.x=='jd'){jd=t.checked;render()}else if(t.id=='dest'){dest=t.value;render()}else if('load'in d||t.id=='file')built=null});
 </script>
@@ -354,7 +556,7 @@ async function readOnline(p,files,errors){const s=source(p.url);if(!s)throw Erro
 const roots=[...new Set(all_.map(f=>f.match(/^(.*?)data\//)).filter(Boolean).map(m=>m[1]))].sort((a,b)=>a.length-b.length),want=[s.stem,p.name].map(x=>x.toLowerCase());
 const root=roots.find(r=>want.includes(r.split('/').at(-2)?.toLowerCase()))??roots[0];if(root===undefined)throw Error('no data folder found');
 const raw=f=>`https://raw.githubusercontent.com/${s.repo}/${enc(s.ref)}/${enc(root+f)}`,texts=[];
-for(const full_ of all_){if(!full_.startsWith(root))continue;const f=full_.slice(root.length);if(/^data\/.+\.txt$/.test(f)){if(!f.includes('_deprecated/'))texts.push(f)}else if(f.startsWith('images/')&&!/@sw\.\w+$/.test(f)){const n=f.slice(7,f.lastIndexOf('.')).replace(/(@2x|@1x)+$/,''),get=async()=>{const r=await fetch(raw(f));return r.blob()};IMG.set(n,get);const st=n.replace(/[-+~^=]\d+$/,'');if(st!=n&&!IMG.has(st))IMG.set(st,get)}}
+for(const full_ of all_){if(!full_.startsWith(root))continue;const f=full_.slice(root.length);if(/^data\/.+\.txt$/.test(f)){if(!f.includes('_deprecated/'))texts.push(f)}else if(f.startsWith('images/')&&!/@sw\.\w+$/.test(f)){const n=f.slice(7,f.lastIndexOf('.')).replace(/(@2x|@1x)+$/,''),get=async()=>{const r=await fetch(raw(f));return r.blob()};IMG.set(n,get);const st=n.replace(/[-+~^=]\d*$/,'');if(st!=n&&!IMG.has(st))IMG.set(st,get)}}
 let next=0,done=0;await Promise.all(Array.from({length:8},async()=>{while(next<texts.length){const i=next++,r=await fetch(raw(texts[i]));if(!r.ok)throw Error(texts[i]+' failed ('+r.status+')');files.push({src:p.name,path:texts[i],text:(await r.text()).replace(/^\uFEFF/,''),i});note(`Loading ${p.name}: ${++done} of ${texts.length}`)}}))}
 const localData=readData;readData=async()=>{const d=await localData(),files=[],have=new Set(d.files.map(f=>f.src)),off=new Set(offList());
 for(const p of ONLINE){if(have.has(p.name)||off.has(p.name))continue;const got=[];try{await readOnline(p,got,d.errors);got.sort((a,b)=>a.i-b.i);files.push(...got)}catch(e){d.errors.push(p.name+': '+e.message)}}
@@ -370,3 +572,92 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button[dat
 if(n&&i>=0)ONLINE.splice(i,1);else{if(!PICK.game.length&&!ONLINE.some(p=>p.base))ONLINE.unshift(BASE);if(n){const p=LIB.find(x=>x.name==n);ONLINE.push({name:p.name,url:p.url})}}keepOnline();try{await reload(n?'Plugin library':'')}catch(x){alert(x.message);render()}});
 if(ONLINE.length)reload().catch(e=>note(e.message));else render();
 </script>
+
+<script>
+/* true orbit positions, planet globes, shop browser */
+function gameDay(){const d=(save||[]).find(n=>n.t[0]=='date'&&n.t.length==4)?.t||['date',16,11,3013],x=new Date(0);x.setUTCFullYear(+d[3],d[2]-1,+d[1]);const a=new Date(0);a.setUTCFullYear(1,0,1);return{n:Math.round((x-a)/864e5)+1,text:d[1]+'/'+d[2]+'/'+d[3]}}
+function bodies(sys){const out=[],day=gameDay().n;const walk=(x,parent)=>kid(x,'object').forEach(o=>{const dist=+val(o,'distance')||0,period=+val(o,'period')||(dist?10:0),ang=((period?day*360/period:0)+(+val(o,'offset')||0))*Math.PI/180,b={name:o.t[1],s:val(o,'sprite'),dist,period,cx:parent.x,cy:parent.y,x:parent.x+Math.sin(ang)*dist,y:parent.y-Math.cos(ang)*dist,moon:parent.moon!==undefined};b.moon=!!parent.real;out.push(b);walk(o,{x:b.x,y:b.y,real:true})});walk(sys,{x:0,y:0});return out}
+orbits=sys=>{const l=bodies(sys);if(!l.length)return'';return`<section><h3>System map on ${gameDay().text}</h3><canvas data-sys="${esc(sys.t[1])}" style="width:100%;max-width:720px;height:520px"></canvas><br><small>Positions and distances follow the game’s orbit rules. Wheel zooms, drag pans.</small><table cellpadding="4"><tr><th align="left">Object<th>Distance from what it orbits<th>Period (days)${l.map(b=>`<tr><td>${b.moon?'↳ ':''}${b.name?link('planet',b.name):esc(b.s||'?')}<td>${Math.round(b.dist)}<td>${b.period?Math.round(b.period*10)/10:'-'}`).join('')}</table></section>`};
+function drawSystem(cv){const sys=get('system',cv.dataset.sys);if(!sys)return;const l=bodies(sys),W_=cv.width=cv.clientWidth||600,H_=cv.height=cv.clientHeight||520,g=cv.getContext('2d'),v=cv.v??={z:1,x:0,y:0},R=Math.max(200,...l.map(b=>Math.hypot(b.x,b.y)))+150,k=Math.min(W_,H_)/2/R*v.z,at=(x,y)=>[W_/2+v.x+x*k,H_/2+v.y+y*k];
+g.fillStyle='#070a12';g.fillRect(0,0,W_,H_);g.strokeStyle='#263150';for(const b of l)if(b.dist){g.beginPath();g.arc(...at(b.cx,b.cy),b.dist*k,0,7);g.stroke()}
+for(const b of l){const[x,y]=at(b.x,b.y),i=b.s&&pic(b.s);if(i){const big=Math.max(i.width,i.height),s=Math.max(b.s.startsWith('star/')?30:b.moon?8:12,big*k)/big;g.drawImage(i,x-i.width*s/2,y-i.height*s/2,i.width*s,i.height*s)}else{g.fillStyle='#8893b0';g.beginPath();g.arc(x,y,4,0,7);g.fill()}}
+g.font='12px sans-serif';const used=[];for(const b of l)if(b.name){let[x,y]=at(b.x,b.y);x+=10;y+=4;while(used.some(u=>Math.abs(u[0]-x)<70&&Math.abs(u[1]-y)<13))y+=13;used.push([x,y]);g.fillStyle='#dce4f8';g.fillText(b.name,x,y)}
+const again=()=>drawSystem(cv);SYSRE.add(again);if(!cv.bound){cv.bound=1;cv.onwheel=e=>{e.preventDefault();const f=e.deltaY<0?1.25:.8;v.z*=f;v.x*=f;v.y*=f;again()};cv.onmousedown=e=>{cv.d=[e.x,e.y]};cv.onmousemove=e=>{if(!cv.d)return;v.x+=e.x-cv.d[0];v.y+=e.y-cv.d[1];cv.d=[e.x,e.y];again()};cv.onmouseup=cv.onmouseleave=()=>cv.d=0}}
+const SYSRE=new Set;let sysTimer;const paint=()=>{clearTimeout(sysTimer);sysTimer=setTimeout(()=>document.querySelectorAll('canvas[data-sys]').forEach(drawSystem),60)};
+pic=s=>{if(!PICS.has(s)){const i=new Image;PICS.set(s,i);i.onload=()=>{redraw();paint()};URLOF(s).then(u=>{if(u)i.src=u})}const i=PICS.get(s);return i.complete&&i.naturalWidth?i:null};
+new MutationObserver(()=>{if(document.querySelector('canvas[data-sys]:not([data-on])')){document.querySelectorAll('canvas[data-sys]').forEach(c=>c.dataset.on=1);paint()}}).observe(document.body,{childList:true,subtree:true});
+/* planet globes live on the system objects, not on the planet */
+let GLOBE=null,GLOBEDB=null;function globe(n){if(GLOBEDB!=DB){GLOBEDB=DB;GLOBE={};for(const[,s]of DB.system||[])all(s,o=>{if(o.t[0]=='object'&&o.t[1])GLOBE[o.t[1]]=val(o,'sprite')})}return GLOBE[n]}
+const mainBefore=mainSprite;mainSprite=(k,n)=>k=='planet'&&globe(n)||mainBefore(k,n);
+const detailBefore=detail;detail=(k,n)=>{const h=detailBefore(k,n);return k=='planet'&&globe(n)?`<figure style="float:right;margin:0;text-align:center">${tag(globe(n),'max-width:150px;max-height:150px')}<br><small>${esc(globe(n))}</small></figure>`+h:h};
+function govColor(sys){const gv=val(get('system',sys),'government'),c=kid(get('government',gv),'color')[0];let v=c&&c.t.length>=4?c.t.slice(1,4):(get('color',c?.t[1]||'governments: '+gv)?.t.slice(2,5));return v&&v.length==3?`rgb(${v.map(x=>Math.round(x*255))})`:'#7fa8ff'}
+let SHOP={kind:'shipyard',name:''};
+function shopsView(){const names=[...DB[SHOP.kind]?.keys()||[]].sort();if(!names.includes(SHOP.name))SHOP.name=names[0];const what=SHOP.kind=='shipyard'?'ship':'outfit',items=(get(SHOP.kind,SHOP.name)?.c||[]).map(c=>c.t[0]).filter(n=>get(what,n)),places=[...DB.planet||[]].filter(([,p])=>kid(p,SHOP.kind).some(x=>x.t[1]==SHOP.name)).map(x=>x[0]);
+return`<h2>Shops</h2><select data-shop="kind">${opt('shipyard',SHOP.kind,'Shipyards')}${opt('outfitter',SHOP.kind,'Outfitters')}</select> <select data-shop="name">${names.map(n=>opt(n,SHOP.name)).join('')}</select><p><b>Found on:</b> ${places.map(p=>link('planet',p)).join(', ')||'no planet at the start of the game'}<div class="cards">${[...new Set(items)].map(n=>{const s=mainSprite(what,n);return`<section style="text-align:center">${s?tag(s,'max-width:100%;height:90px;object-fit:contain'):''}<br>${link(what,n)}<br><small>${Math.round(+(what=='ship'?val(kid(full(n),'attributes')[0],'cost'):val(get('outfit',n),'cost'))||0).toLocaleString()} credits</small></section>`}).join('')}</div>`}
+MENU['📚 Browse'].splice(5,0,'Shops');views.Shops=shopsView;
+let SOLD='',HI=new Set;
+const galaxyBefore=galaxy;galaxy=()=>{galaxyBefore();$('cv').insertAdjacentHTML('beforebegin',`<p><input id="sold" list="soldl" placeholder="Highlight where a ship or outfit is sold" size="40" value="${esc(SOLD)}"><datalist id="soldl">${Object.keys(W.shop||{}).sort().map(n=>`<option value="${esc(n)}">`).join('')}</datalist> <small id="soldn">${SOLD?HI.size+' systems ringed':''}</small>`)};
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.shop){SHOP[t.dataset.shop]=t.value;render()}else if(t.id=='sold'){SOLD=t.value;HI=new Set((W.shop?.[SOLD]||[]).filter(y=>y.now&&y.p).map(y=>W.where[y.p]).filter(Boolean));$('soldn').textContent=SOLD?HI.size+' systems ringed':'';redraw()}});
+</script>
+
+<script>
+/* Fixes: better sprite fallback matching, ensure system map paints after image load, default periods already fixed */
+(function(){
+  const origPic = typeof pic === "function" ? pic : null;
+  const tryNames = n => {
+    if(!n) return [];
+    const s = String(n).replace(/\\/g,"/");
+    const out = [s];
+    // strip trailing -N or @Nx
+    const base = s.replace(/(@[12]x|[-+~^=]\d+)+$/i,"");
+    if(base !== s) out.push(base);
+    // try without last path segment numbers
+    const parts = s.split("/");
+    if(parts.length > 1){
+      const last = parts.pop().replace(/[-+~^=]\d+$/,"");
+      out.push([...parts, last].join("/"));
+    }
+    return [...new Set(out)];
+  };
+  window.pic = function(s){
+    if(!s) return null;
+    for(const name of tryNames(s)){
+      if(PICS.has(name)){
+        const i = PICS.get(name);
+        if(i.complete && i.naturalWidth) return i;
+      }
+    }
+    // load first available
+    const names = tryNames(s);
+    if(!PICS.has(names[0])){
+      const i = new Image();
+      PICS.set(names[0], i);
+      i.onload = ()=>{ if(typeof redraw==="function")redraw(); if(typeof paint==="function")paint(); };
+      (async ()=>{
+        for(const name of names){
+          const u = await (typeof URLOF==="function" ? URLOF(name) : (typeof imgURL==="function"?imgURL(name):null));
+          if(u){ i.src = u; return; }
+        }
+      })();
+    }
+    const i = PICS.get(names[0]);
+    return i && i.complete && i.naturalWidth ? i : null;
+  };
+  // also improve the MutationObserver path for <img data-s>
+  const origURL = typeof URLOF === "function" ? URLOF : (typeof imgURL === "function" ? imgURL : null);
+  if(origURL){
+    window.URLOF = async function(n){
+      for(const name of tryNames(n)){
+        const u = await origURL(name);
+        if(u) return u;
+      }
+      return null;
+    };
+  }
+  // force re-paint of any open system maps after a short delay
+  setTimeout(()=>{ if(typeof paint==="function") paint(); }, 500);
+  console.log("Endless Sky Companion: sprite and orbit fixes applied");
+})();
+</script>
+
+
