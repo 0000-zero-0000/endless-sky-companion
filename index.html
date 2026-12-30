@@ -36,7 +36,7 @@ const K='',api=webApi;
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function parse(text){const root={c:[],i:-1},st=[root];for(const line of text.split(/\r?\n/)){const s=line.trim();if(!s||s[0]=='#')continue;const i=line.length-line.trimStart().length,t=[];s.replace(/"([^"]*)"|`([^`]*)`|(#.*)|(\S+)/g,(m,a,b,h,c)=>{if(!h)t.push(a??b??c)});const n={t,r:s,i,c:[]};while(st.at(-1).i>=i)st.pop();st.at(-1).c.push(n);st.push(n)}return root.c}
 const dump=(n,d=0)=>'\t'.repeat(d)+n.r+'\n'+n.c.map(c=>dump(c,d+1)).join(''),kid=(n,k)=>n?n.c.filter(c=>c.t[0]==k):[],val=(n,k)=>kid(n,k)[0]?.t[1],all=(n,f)=>{f(n);n.c.forEach(c=>all(c,f))};
-let DB={partCat:'All'},W={},tab='Missions',sel,q='',flt={},save,saveName,C={},track=new Set(JSON.parse(localStorage.track||'[]'));
+let DB={},W={},tab='Missions',sel,q='',flt={},save,saveName,C={},track=new Set(JSON.parse(localStorage.track||'[]'));
 const get=(k,n)=>DB[k]?.get(n);
 function merge(o,n){const done=new Set;for(const c of n.c){let[k,x]=c.t;if(k=='remove'){o.c=o.c.filter(y=>!(y.t[0]==x&&(c.t[2]===undefined||y.t[1]==c.t[2])));continue}if(k=='add'){o.c.push({...c,t:c.t.slice(1),r:c.r.replace(/^add\s+/,'')});continue}if(!done.has(k)){if(!['object','link'].includes(k)||kid(n,k).length)o.c=o.c.filter(y=>y.t[0]!=k);done.add(k)}o.c.push(c)}}
 function build(files){DB={};for(const f of files)for(const n of parse(f.text)){const[k,a,b]=n.t;if(a===undefined)continue;const name=k=='ship'&&b?b:a,m=DB[k]??=new Map,old=m.get(name);n.src=f.src;n.file=f.path;if(old&&['planet','system'].includes(k)){merge(old,n);old.src+=', '+f.src}else if(old&&['outfitter','shipyard'].includes(k))(old.parts??=[old.c.slice()]).push(n.c),old.c.push(...n.c);else m.set(name,n)}
@@ -167,7 +167,7 @@ document.addEventListener('click',async e=>{if(e.target.dataset.web){$('busy').t
 </script>
 <script>
 const LS=(k,d)=>{try{return JSON.parse(localStorage[k])}catch(e){return d}};
-let shopl=LS('shopl',[]),ign=LS('ign',{}),dest='',jd=false,B={ship:'',mode:'Sustained damage',access:'What my save can buy or has stored',mount:'Guns and turrets',ammo:false,cost:'',mod:'All mods',skip:''},built=null;
+let shopl=LS('shopl',[]),ign=LS('ign',{}),dest='',jd=false,B={ship:'',mode:'Sustained damage',access:'What my save can buy or has stored',mount:'Guns and turrets',ammo:false,cost:'',mod:'All mods',skip:'',partCat:'All'},built=null;
 const top1=k=>(save||[]).find(n=>n.t[0]==k&&n.t.length==2)?.t[1];
 const visited=(kind,n)=>(save||[]).some(x=>x.t[0]==(kind=='planet'?'visited planet':'visited')&&x.t[1]==n);
 const sel_=(id,cur,l)=>`<select data-b="${id}">${l.map(v=>`<option value="${esc(v)}" ${v==cur?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
@@ -265,7 +265,7 @@ function buildView(){
   const outfitSp=f('outfit space'), weaponCap=f('weapon capacity'), engineCap=f('engine capacity');
   const gunPorts=f('gun ports'), turretMounts=f('turret mounts');
   // approximate used capacities from negative free space
-  const usedOutfit = Math.max(0, -(outfitSp) + (stats(fake(H.s,[])).['outfit space']||0) - outfitSp); // better calc below
+  const usedOutfit = Math.max(0, -(outfitSp) + (stats(fake(H.s,[]))['outfit space']||0) - outfitSp); // better calc below
   const baseSp = stats(fake(H.s,[]));
   const maxOutfit = baseSp['outfit space']||0;
   const maxWeapon = baseSp['weapon capacity']||0;
